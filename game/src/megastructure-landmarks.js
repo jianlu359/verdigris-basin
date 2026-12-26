@@ -1,7 +1,7 @@
 // 8 original 3D skyline megastructures, NPC field keepers, 18 resonant strata caches,
 // biome flora, and roadside surveyor pennant stakes.
 
-import { sampleBasinElevation, classifyBiomeStratum, ROAD_SEGMENTS, WATER_LEVEL } from './terrain-strata.js';
+import { sampleBasinElevation, sampleRoadNetwork, classifyBiomeStratum, ROAD_SEGMENTS, WATER_LEVEL } from './terrain-strata.js';
 
 export const LANDMARKS = [
   {
@@ -166,38 +166,42 @@ export function createWorldProps() {
     };
   });
 
-  // Procedural stylized trees, basalt reeds, and desert spires.
+  // Procedural stylized biome flora (420 varied trees, boulders, reeds, hoodoos, salt & amethyst crystals).
   const flora = [];
   let seed = 4219;
   const rand = () => {
     seed = (seed * 16807) % 2147483647;
     return (seed - 1) / 2147483646;
   };
-  for (let i = 0; i < 290; i++) {
-    const x = (rand() * 2 - 1) * 980;
-    const z = (rand() * 2 - 1) * 980;
+  let attempts = 0;
+  while (flora.length < 420 && attempts < 1400) {
+    attempts++;
+    const x = (rand() * 2 - 1) * 1020;
+    const z = (rand() * 2 - 1) * 1020;
     const y = sampleBasinElevation(x, z);
-    if (y < WATER_LEVEL + 1.2) continue;
-    // Keep landmark plazas clear.
+    if (y < WATER_LEVEL + 0.9) continue;
+    // Keep roads clear so vehicles and views stay crisp.
+    if (sampleRoadNetwork(x, z).factor > 0.34) continue;
+    // Keep landmark aprons & outpost camp rings clear.
     let nearLandmark = false;
     for (let j = 0; j < landmarks.length; j++) {
-      if (Math.hypot(x - landmarks[j].x, z - landmarks[j].z) < landmarks[j].radius + 22) {
+      if (Math.hypot(x - landmarks[j].x, z - landmarks[j].z) < landmarks[j].radius + 32) {
         nearLandmark = true;
         break;
       }
     }
     if (nearLandmark) continue;
-    // Keep cover camera corridor clear.
-    if (Math.hypot(x - 10, z - 415) < 55) continue;
+    // Keep opening cover camera corridor clear.
+    if (Math.hypot(x - 12, z - 395) < 62) continue;
 
     const biome = classifyBiomeStratum(x, z, y);
-    if (biome.id === 'cobalt' && rand() < 0.7) continue;
+    if (biome.id === 'cobalt' && rand() < 0.42) continue;
     flora.push({
       x,
       y,
       z,
       biomeId: biome.id,
-      scale: 0.78 + rand() * 0.65,
+      scale: 0.78 + rand() * 0.68,
       variant: Math.floor(rand() * 3),
     });
   }

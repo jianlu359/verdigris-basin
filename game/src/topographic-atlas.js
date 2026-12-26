@@ -1,6 +1,6 @@
 // 1:1 pre-baked shaded-relief topographic contour map derived directly from terrain-strata.js.
 // Powers both the corner minimap and the fullscreen interactive Survey Atlas [M] with
-// wind-current vectors, named landmarks, plotted routes, and an elevation profile chart.
+// wind-current vectors, named landmarks, wind gates, stone chimes, plotted routes, and profile chart.
 
 import {
   WORLD_HALF,
@@ -11,6 +11,7 @@ import {
   computeTerrainNormal,
 } from './terrain-strata.js';
 import { sampleWindVector } from './wind-and-acoustics.js';
+import { STRINGS, getLandmarkText } from './localization.js';
 
 function hexToRgb(hex) {
   const n = parseInt(hex.slice(1), 16);
@@ -40,9 +41,8 @@ export function createTopographicAtlas() {
         rgb = biome.id === 'amethyst' && h > 136 ? [232, 226, 240] : hexToRgb(biome.mapHex);
       }
 
-      // Crisp topographic contour line bands every 18m elevation.
       const contourMod = Math.abs(((h % 18) + 18) % 18);
-      const isContour = h >= WATER_LEVEL && (contourMod < 1.35);
+      const isContour = h >= WATER_LEVEL && contourMod < 1.35;
       const mult = isContour ? 0.68 : shade;
       const idx = (py * size + px) * 4;
       img.data[idx] = Math.min(255, Math.round(rgb[0] * mult));
@@ -53,12 +53,11 @@ export function createTopographicAtlas() {
   }
   octx.putImageData(img, 0, 0);
 
-  // Burn chalk road network directly onto baked map.
   octx.save();
   for (let i = 0; i < ROAD_SEGMENTS.length; i++) {
     const seg = ROAD_SEGMENTS[i];
-    octx.strokeStyle = seg.type === 'causeway' ? '#2c3d4f' : '#f7efd6';
-    octx.lineWidth = seg.type === 'causeway' ? 3.1 : 2.6;
+    octx.strokeStyle = seg.type === 'causeway' ? '#4a5a6a' : '#f7efd6';
+    octx.lineWidth = seg.type === 'causeway' ? 3.2 : 2.6;
     octx.lineCap = 'round';
     octx.lineJoin = 'round';
     octx.beginPath();
@@ -73,8 +72,9 @@ export function createTopographicAtlas() {
   octx.restore();
 
   function drawMinimap(ctx, x, y, w, h, state) {
+    const lang = state.lang ?? 'zh';
+    const str = STRINGS[lang];
     ctx.save();
-    // Paper-framed cartographer bezel.
     ctx.fillStyle = 'rgba(247, 241, 224, 0.94)';
     ctx.strokeStyle = '#17232c';
     ctx.lineWidth = 2.6;
@@ -89,7 +89,6 @@ export function createTopographicAtlas() {
     ctx.clip();
     ctx.drawImage(off, x, y, w, h);
 
-    // Subtle map grid.
     ctx.strokeStyle = 'rgba(23, 35, 44, 0.14)';
     ctx.lineWidth = 1;
     for (let g = 1; g < 4; g++) {
@@ -104,7 +103,6 @@ export function createTopographicAtlas() {
     const toX = (wx) => x + ((wx / WORLD_HALF) * 0.5 + 0.5) * w;
     const toY = (wz) => y + ((wz / WORLD_HALF) * 0.5 + 0.5) * h;
 
-    // Route polyline on minimap.
     if (state.route && state.route.points.length > 1) {
       ctx.strokeStyle = state.route.mode === 'tailwind' ? '#3de0d2' : '#ffcb47';
       ctx.lineWidth = 2.8;
@@ -116,7 +114,15 @@ export function createTopographicAtlas() {
       ctx.stroke();
     }
 
-    // Landmark pins.
+    // Wind gate pips on minimap.
+    if (state.activities) {
+      for (let i = 0; i < state.activities.stoneCircles.length; i++) {
+        const sc = state.activities.stoneCircles[i];
+        ctx.fillStyle = sc.activated ? '#49f0df' : '#d49bff';
+        ctx.fillRect(toX(sc.x) - 2, toY(sc.z) - 2, 4, 4);
+      }
+    }
+
     for (let i = 0; i < state.landmarks.length; i++) {
       const lm = state.landmarks[i];
       const lx = toX(lm.x);
@@ -131,7 +137,6 @@ export function createTopographicAtlas() {
       ctx.stroke();
     }
 
-    // Parked rig icon.
     if (state.actors.mode === 'foot') {
       const rx = toX(state.actors.rig.x);
       const ry = toY(state.actors.rig.z);
@@ -142,7 +147,6 @@ export function createTopographicAtlas() {
       ctx.strokeRect(rx - 3.5, ry - 3.5, 7, 7);
     }
 
-    // Player heading chevron.
     const px = toX(state.actors.player.x);
     const py = toY(state.actors.player.z);
     ctx.translate(px, py);
@@ -163,7 +167,7 @@ export function createTopographicAtlas() {
     ctx.fillStyle = '#17232c';
     ctx.font = '800 10px "Trebuchet MS", system-ui, sans-serif';
     ctx.textAlign = 'left';
-    ctx.fillText('ATLAS [M]', x + 2, y + h + 15);
+    ctx.fillText(str.atlasBtn, x + 2, y + h + 15);
     ctx.textAlign = 'right';
     ctx.fillStyle = '#287a6a';
     ctx.fillText(`${Math.round(state.route.totalDist)}m · ${state.route.mode.toUpperCase()}`, x + w - 2, y + h + 15);
@@ -179,17 +183,15 @@ export function createTopographicAtlas() {
     const u = (clientX - rect.x) / rect.size;
     const v = (clientY - rect.y) / rect.size;
     if (u < 0 || u > 1 || v < 0 || v > 1) return null;
-    return {
-      x: (u * 2 - 1) * WORLD_HALF,
-      z: (v * 2 - 1) * WORLD_HALF,
-    };
+    return { x: (u * 2 - 1) * WORLD_HALF, z: (v * 2 - 1) * WORLD_HALF };
   }
 
   function renderAtlasOverlay(ctx, width, height, state) {
+    const lang = state.lang ?? 'zh';
+    const str = STRINGS[lang];
     ctx.clearRect(0, 0, width, height);
     const mapRect = getAtlasRect(width, height);
 
-    // Map card background.
     ctx.save();
     ctx.fillStyle = '#f7f1e0';
     ctx.strokeStyle = '#17232c';
@@ -208,7 +210,7 @@ export function createTopographicAtlas() {
     const toX = (wx) => mapRect.x + ((wx / WORLD_HALF) * 0.5 + 0.5) * mapRect.size;
     const toY = (wz) => mapRect.y + ((wz / WORLD_HALF) * 0.5 + 0.5) * mapRect.size;
 
-    // Wind current flow arrows overlaid across the atlas.
+    // Wind current flow arrows.
     ctx.strokeStyle = 'rgba(220, 252, 255, 0.72)';
     ctx.lineWidth = 1.6;
     for (let gz = -950; gz <= 950; gz += 260) {
@@ -229,7 +231,6 @@ export function createTopographicAtlas() {
       }
     }
 
-    // Active plotted route.
     if (state.route && state.route.points.length > 1) {
       ctx.strokeStyle = '#17232c';
       ctx.lineWidth = 6;
@@ -245,7 +246,41 @@ export function createTopographicAtlas() {
       ctx.stroke();
     }
 
-    // Custom pins.
+    // Wind Gates & Stone Chimes.
+    if (state.activities) {
+      for (let i = 0; i < state.activities.windGates.length; i++) {
+        const g = state.activities.windGates[i];
+        const gx = toX(g.x);
+        const gy = toY(g.z);
+        ctx.fillStyle = g.triggered ? '#3de0d2' : '#f08a24';
+        ctx.strokeStyle = '#17232c';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.moveTo(gx, gy - 4.5);
+        ctx.lineTo(gx + 4, gy + 3.5);
+        ctx.lineTo(gx - 4, gy + 3.5);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      }
+      for (let i = 0; i < state.activities.stoneCircles.length; i++) {
+        const sc = state.activities.stoneCircles[i];
+        const cx2 = toX(sc.x);
+        const cy2 = toY(sc.z);
+        ctx.fillStyle = sc.activated ? '#49f0df' : '#d69bff';
+        ctx.strokeStyle = '#17232c';
+        ctx.lineWidth = 1.3;
+        ctx.beginPath();
+        ctx.moveTo(cx2, cy2 - 5);
+        ctx.lineTo(cx2 + 5, cy2);
+        ctx.lineTo(cx2, cy2 + 5);
+        ctx.lineTo(cx2 - 5, cy2);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      }
+    }
+
     for (let i = 0; i < state.customPins.length; i++) {
       const pin = state.customPins[i];
       const px = toX(pin.x);
@@ -264,7 +299,6 @@ export function createTopographicAtlas() {
       ctx.fillText(String(i + 1), px, py + 0.5);
     }
 
-    // 8 Named Landmarks with crisp atlas callouts.
     for (let i = 0; i < state.landmarks.length; i++) {
       const lm = state.landmarks[i];
       const lx = toX(lm.x);
@@ -278,8 +312,8 @@ export function createTopographicAtlas() {
       ctx.fill();
       ctx.stroke();
 
+      const label = getLandmarkText(lm, lang).shortName;
       ctx.font = '800 11px "Trebuchet MS", system-ui, sans-serif';
-      const label = lm.shortName;
       const tw = ctx.measureText(label).width + 8;
       ctx.fillStyle = 'rgba(23, 35, 44, 0.86)';
       ctx.fillRect(lx - tw * 0.5, ly + 9, tw, 16);
@@ -289,14 +323,21 @@ export function createTopographicAtlas() {
       ctx.fillText(label, lx, ly + 17.5);
     }
 
-    // Biome labels with crisp halo for instant legibility across light/dark strata.
-    const biomeTags = [
-      ['VERDIGRIS TERRACES', -210, 620],
-      ['CINNABAR CANYON', -720, -140],
-      ['COBALT MIRROR FLATS', 140, -120],
-      ['AMBER HIGHLAND', 740, 220],
-      ['AMETHYST WIND-RIDGE', -240, -790],
-    ];
+    const biomeTags = lang === 'zh'
+      ? [
+        ['翠铜梯田', -210, 620],
+        ['朱砂峡谷', -720, -140],
+        ['钴蓝镜湖', 140, -120],
+        ['金桦高地', 740, 220],
+        ['紫晶风脊', -240, -790],
+      ]
+      : [
+        ['VERDIGRIS TERRACES', -210, 620],
+        ['CINNABAR CANYON', -720, -140],
+        ['COBALT MIRROR FLATS', 140, -120],
+        ['AMBER HIGHLAND', 740, 220],
+        ['AMETHYST WIND-RIDGE', -240, -790],
+      ];
     ctx.font = '900 11px "Trebuchet MS", system-ui, sans-serif';
     ctx.textAlign = 'center';
     for (let i = 0; i < biomeTags.length; i++) {
@@ -310,23 +351,28 @@ export function createTopographicAtlas() {
       ctx.fillText(name, sx, sy);
     }
 
-    // Compact legend pill inside bottom-left of Atlas map.
-    ctx.fillStyle = 'rgba(23, 35, 44, 0.84)';
+    // Compact legend bar.
+    ctx.fillStyle = 'rgba(23, 35, 44, 0.86)';
     ctx.beginPath();
-    ctx.roundRect(mapRect.x + 10, mapRect.y + mapRect.size - 32, 330, 22, 6);
+    ctx.roundRect(mapRect.x + 10, mapRect.y + mapRect.size - 32, Math.min(mapRect.size - 20, 455), 22, 6);
     ctx.fill();
     ctx.font = '800 10px "Trebuchet MS", system-ui, sans-serif';
     ctx.textAlign = 'left';
-    ctx.fillStyle = '#f7efd6';
-    ctx.fillText('━ Chalk Road', mapRect.x + 20, mapRect.y + mapRect.size - 17);
-    ctx.fillStyle = '#3de0d2';
-    ctx.fillText('━ Tailwind Route', mapRect.x + 106, mapRect.y + mapRect.size - 17);
-    ctx.fillStyle = '#ff922b';
-    ctx.fillText('■ Sail Rig', mapRect.x + 204, mapRect.y + mapRect.size - 17);
-    ctx.fillStyle = '#ffffff';
-    ctx.fillText('● You', mapRect.x + 276, mapRect.y + mapRect.size - 17);
+    const items = [
+      [str.legendRoad, '#f7efd6'],
+      [str.legendTailwind, '#3de0d2'],
+      [str.legendGate, '#f08a24'],
+      [str.legendChime, '#d69bff'],
+      [str.legendRig, '#ff922b'],
+      [str.legendYou, '#ffffff'],
+    ];
+    let lx = mapRect.x + 18;
+    for (let i = 0; i < items.length; i++) {
+      ctx.fillStyle = items[i][1];
+      ctx.fillText(items[i][0], lx, mapRect.y + mapRect.size - 17);
+      lx += ctx.measureText(items[i][0]).width + 13;
+    }
 
-    // Player & parked rig markers.
     const rx = toX(state.actors.rig.x);
     const ry = toY(state.actors.rig.z);
     ctx.fillStyle = '#e06338';
@@ -346,13 +392,12 @@ export function createTopographicAtlas() {
     ctx.stroke();
     ctx.restore();
 
-    // Right sidebar: Route Elevation & Wind Profile + Expedition Log.
+    // Right sidebar: Elevation Profile + 4-Chapter Expedition Log.
     const sideX = mapRect.x + mapRect.size + 34;
     const sideW = width - sideX - 34;
 
-    // Elevation profile card.
     const card1Y = 92;
-    const card1H = 215;
+    const card1H = 190;
     ctx.fillStyle = 'rgba(247, 241, 224, 0.96)';
     ctx.strokeStyle = '#17232c';
     ctx.lineWidth = 3;
@@ -364,20 +409,19 @@ export function createTopographicAtlas() {
     ctx.fillStyle = '#17232c';
     ctx.font = '900 14px "Trebuchet MS", system-ui, sans-serif';
     ctx.textAlign = 'left';
-    ctx.fillText('ROUTE ELEVATION & WIND PROFILE', sideX + 18, card1Y + 26);
-
+    ctx.fillText(str.profileTitle, sideX + 18, card1Y + 26);
     ctx.font = '700 12px "Trebuchet MS", system-ui, sans-serif';
     ctx.fillStyle = '#287a6a';
     ctx.fillText(
-      `Distance: ${Math.round(state.route.totalDist)} m   ·   Climb: +${Math.round(state.route.elevGain)} m   ·   ETA: ~${state.route.etaSeconds}s   ·   Mode: ${state.route.mode.toUpperCase()}`,
+      `${str.distLbl}: ${Math.round(state.route.totalDist)} m · ${str.climbLbl}: +${Math.round(state.route.elevGain)} m · ${str.etaLbl}: ~${state.route.etaSeconds}s · ${str.modeLbl}: ${state.route.mode.toUpperCase()}`,
       sideX + 18,
       card1Y + 46,
     );
 
     const chartX = sideX + 20;
-    const chartY = card1Y + 62;
+    const chartY = card1Y + 60;
     const chartW = sideW - 40;
-    const chartH = 128;
+    const chartH = 108;
     ctx.fillStyle = '#e8dfc5';
     ctx.strokeStyle = '#17232c';
     ctx.lineWidth = 1.6;
@@ -390,9 +434,7 @@ export function createTopographicAtlas() {
       ctx.beginPath();
       ctx.moveTo(chartX, chartY + chartH);
       for (let i = 0; i < pts.length; i++) {
-        const px2 = chartX + (pts[i].dist / maxD) * chartW;
-        const py2 = chartY + chartH - Math.min(1, pts[i].y / 200) * (chartH - 12);
-        ctx.lineTo(px2, py2);
+        ctx.lineTo(chartX + (pts[i].dist / maxD) * chartW, chartY + chartH - Math.min(1, pts[i].y / 200) * (chartH - 12));
       }
       ctx.lineTo(chartX + chartW, chartY + chartH);
       ctx.closePath();
@@ -403,8 +445,7 @@ export function createTopographicAtlas() {
       ctx.stroke();
     }
 
-    // Expedition Contracts card.
-    const card2Y = card1Y + card1H + 22;
+    const card2Y = card1Y + card1H + 18;
     const card2H = mapRect.y + mapRect.size - card2Y + 10;
     ctx.fillStyle = 'rgba(247, 241, 224, 0.96)';
     ctx.strokeStyle = '#17232c';
@@ -416,34 +457,34 @@ export function createTopographicAtlas() {
 
     ctx.fillStyle = '#17232c';
     ctx.font = '900 14px "Trebuchet MS", system-ui, sans-serif';
-    ctx.fillText('EXPEDITION CONTRACTS & DISCOVERIES', sideX + 18, card2Y + 28);
+    ctx.fillText(`${str.contractsTitle} (${state.expedition.masteryPercent}%)`, sideX + 18, card2Y + 26);
 
-    ctx.font = '800 12px "Trebuchet MS", system-ui, sans-serif';
+    ctx.font = '800 11.5px "Trebuchet MS", system-ui, sans-serif';
     ctx.fillStyle = '#2568a6';
     ctx.fillText(
-      `Landmarks: ${state.expedition.discoveredLandmarks}/${state.expedition.totalLandmarks}   ·   Resonated: ${state.expedition.resonatedLandmarks}   ·   Strata Caches: ${state.expedition.collectedCaches}/${state.expedition.totalCaches}`,
+      `${str.landmarksLbl} ${state.expedition.discoveredLandmarks}/8 · ${str.echoesLbl} ${state.expedition.resonatedLandmarks}/8 · ${str.cachesLbl} ${state.expedition.collectedCaches}/18 · ${str.gatesLbl} ${state.expedition.gatesPassed}/14 · ${str.chimesLbl} ${state.expedition.chimesActivated}/6`,
       sideX + 18,
-      card2Y + 50,
+      card2Y + 46,
     );
 
-    let cy = card2Y + 80;
+    let cy = card2Y + 72;
     for (let i = 0; i < state.expedition.contracts.length; i++) {
       const con = state.expedition.contracts[i];
-      ctx.fillStyle = con.completed ? '#287a6a' : '#17232c';
-      ctx.font = '900 13px "Trebuchet MS", system-ui, sans-serif';
-      ctx.fillText(`${con.completed ? '✔' : '◆'} ${con.title}`, sideX + 18, cy);
-      cy += 19;
+      ctx.fillStyle = con.completed ? '#287a6a' : i === state.expedition.activeContractIndex ? '#c94e36' : '#17232c';
+      ctx.font = '900 12.5px "Trebuchet MS", system-ui, sans-serif';
+      ctx.fillText(`${con.completed ? '✔' : '◆'} ${con.title[lang]}`, sideX + 18, cy);
+      cy += 17;
       for (let j = 0; j < con.steps.length; j++) {
         const st = con.steps[j];
         ctx.fillStyle = st.done ? '#287a6a' : '#435360';
-        ctx.font = '700 12px "Trebuchet MS", system-ui, sans-serif';
-        ctx.fillText(`   ${st.done ? '[x]' : '[ ]'} ${st.label}`, sideX + 18, cy);
-        cy += 17;
+        ctx.font = '700 11.5px "Trebuchet MS", system-ui, sans-serif';
+        ctx.fillText(`   ${st.done ? '[x]' : '[ ]'} ${st.label[lang]}`, sideX + 18, cy);
+        cy += 15;
       }
-      ctx.fillStyle = '#c94e36';
-      ctx.font = '700 11px "Trebuchet MS", system-ui, sans-serif';
-      ctx.fillText(`   Reward: ${con.reward}`, sideX + 18, cy);
-      cy += 24;
+      ctx.fillStyle = '#b86818';
+      ctx.font = '700 10.5px "Trebuchet MS", system-ui, sans-serif';
+      ctx.fillText(`   ${str.rewardLbl}: ${con.reward[lang]}`, sideX + 18, cy);
+      cy += 19;
     }
 
     ctx.restore();

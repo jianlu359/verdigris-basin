@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="zh-CN">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -14,32 +14,41 @@
         <canvas id="atlas-canvas" width="1280" height="800"></canvas>
         <div id="atlas-controls">
           <div class="atlas-title-group">
-            <span class="atlas-eyebrow">VERDIGRIS BASIN · 1:1 CONTOUR SURVEY</span>
-            <h1>Topographic Atlas &amp; Route Planner</h1>
+            <span id="atlas-eyebrow" class="atlas-eyebrow">翠铜盆地 · 1:1 等高线实景测绘</span>
+            <h1 id="atlas-title">地形测绘大地图 &amp; 路线规划器</h1>
           </div>
           <div class="atlas-buttons">
-            <button id="btn-route-road" type="button" class="atlas-btn">Road Route</button>
-            <button id="btn-route-tailwind" type="button" class="atlas-btn">Tailwind Line</button>
-            <button id="btn-route-clear" type="button" class="atlas-btn">Clear Pins</button>
-            <button id="btn-atlas-close" type="button" class="atlas-btn atlas-btn-primary">Close [M]</button>
+            <button id="btn-route-road" type="button" class="atlas-btn">公路线</button>
+            <button id="btn-route-tailwind" type="button" class="atlas-btn">顺风线</button>
+            <button id="btn-route-clear" type="button" class="atlas-btn">清除图钉</button>
+            <button id="btn-fast-travel" type="button" class="atlas-btn atlas-btn-teal">传送至选中地标</button>
+            <button id="btn-atlas-close" type="button" class="atlas-btn atlas-btn-primary">关闭 [M]</button>
           </div>
         </div>
-        <div id="atlas-hint">Click any landmark or terrain point to plot a 3D route · White arrows = Wind currents · Cream = Chalk roads · Cyan = Tailwind line</div>
+        <div id="atlas-hint">点击地标锁定目标 · 双击已发现地标可直接传送 · 点击空地插自定义路标</div>
       </div>
-      <div id="title-banner" class="title-banner hidden">
+      <div id="title-banner" class="title-banner">
         <div class="title-card">
-          <div class="title-kicker">OPEN-WORLD ACOUSTIC SURVEY</div>
-          <h2 class="title-heading">VERDIGRIS BASIN</h2>
-          <p class="title-sub">Chart five chromatic biomes on foot or by Wind-Sail Rig. Follow the glowing route ribbon, echo-ping ancient megastructures, and haul seismic cores across the basin.</p>
+          <div id="title-kicker" class="title-kicker">开放世界 · 声学地质科考</div>
+          <h2 id="title-heading" class="title-heading">翠铜盆地</h2>
+          <div id="title-sub-en" class="title-sub-en">VERDIGRIS BASIN — The Acoustic Cartographer</div>
+          <p id="title-sub" class="title-sub">终极目标：驾驶风帆履带勘探车或徒步探索五色盆地，完成 4 章科考委托，用回声波 [Q] 唤醒 8 座远古风弦巨构，达成 100% 盆地共鸣！</p>
+          <ul id="title-steps" class="title-steps">
+            <li>1. 按 [Q] 发声波，拾取前方发光晶核</li>
+            <li>2. 靠近风帆车按 [E] 登车，按住 Shift 顺风加速</li>
+            <li>3. 沿发光 3D 路线驶向地标光圈，按 [Q] 唤醒音柱</li>
+          </ul>
           <div class="title-keys">
-            <span><kbd>WASD</kbd> Move / Drive</span>
+            <span><kbd>WASD</kbd> Move</span>
             <span><kbd>E</kbd> Rig</span>
-            <span><kbd>Q</kbd> Echo Ping</span>
-            <span><kbd>Shift</kbd> Sail / Sprint</span>
+            <span><kbd>Q</kbd> Echo</span>
+            <span><kbd>Shift</kbd> Sail</span>
+            <span><kbd>F</kbd> Talk</span>
+            <span><kbd>T</kbd> Sky</span>
             <span><kbd>M</kbd> Atlas</span>
-            <span><kbd>R</kbd> Route</span>
+            <span><kbd>L</kbd> 中/EN</span>
           </div>
-          <button id="btn-start-expedition" type="button" class="start-btn">Enter the Basin</button>
+          <button id="btn-start-expedition" type="button" class="start-btn">开始科考</button>
         </div>
       </div>
     </main>

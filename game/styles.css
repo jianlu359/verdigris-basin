@@ -131,6 +131,15 @@ body {
   color: #161a1d;
 }
 
+.atlas-btn-teal {
+  background: var(--verdigris);
+  color: #fffaf0;
+}
+
+.atlas-btn-teal:hover {
+  background: #30927e;
+}
+
 .atlas-btn-primary {
   background: var(--cinnabar);
   color: #fffaf0;
@@ -169,10 +178,10 @@ body {
 }
 
 .title-card {
-  width: min(560px, 90vw);
-  padding: 28px 34px;
+  width: min(600px, 92vw);
+  padding: 26px 32px;
   border-radius: 16px;
-  background: rgba(247, 241, 224, 0.95);
+  background: rgba(247, 241, 224, 0.96);
   border: 3px solid var(--ink);
   box-shadow: 10px 10px 0 rgba(23, 35, 44, 0.55);
   text-align: center;
@@ -183,22 +192,45 @@ body {
   font-weight: 900;
   letter-spacing: 0.2em;
   color: var(--cinnabar);
-  margin-bottom: 6px;
+  margin-bottom: 4px;
 }
 
 .title-heading {
-  font-size: 40px;
+  font-size: 38px;
   font-weight: 900;
-  letter-spacing: 0.05em;
+  letter-spacing: 0.06em;
   color: var(--ink);
-  margin-bottom: 10px;
+  margin-bottom: 2px;
+}
+
+.title-sub-en {
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  color: var(--verdigris);
+  margin-bottom: 12px;
 }
 
 .title-sub {
   font-size: 14px;
-  line-height: 1.5;
-  color: #2f414d;
-  margin-bottom: 16px;
+  line-height: 1.55;
+  color: #243542;
+  margin-bottom: 12px;
+  font-weight: 700;
+}
+
+.title-steps {
+  list-style: none;
+  text-align: left;
+  background: #ede3c9;
+  border: 2px solid var(--ink);
+  border-radius: 10px;
+  padding: 10px 16px;
+  margin: 0 auto 14px;
+  font-size: 13px;
+  line-height: 1.65;
+  font-weight: 800;
+  color: var(--ink);
 }
 
 .title-keys {

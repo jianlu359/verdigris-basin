@@ -1,19 +1,28 @@
-// VERDIGRIS BASIN — The Acoustic Cartographer
-// Main game loop, input controller, camera rig, and offline state wiring.
+// VERDIGRIS BASIN — The Acoustic Cartographer (Round 2)
+// Wires bilingual localization, 4-chapter campaign, Wind-Boost Gates, Stone Chime puzzles,
+// NPC Outpost Camps with [F] talk/repair, Fast-Travel on Atlas, and [T] Time-of-Day cycle.
 
 import { sampleBasinElevation, WATER_LEVEL } from './terrain-strata.js';
 import { createWorldProps, findLandmarkById } from './megastructure-landmarks.js';
 import { createWindRibbons, updateWindRibbons, createEchoPing, updateEchoPings } from './wind-and-acoustics.js';
-import { createActors, toggleRigMount, updateActors } from './surveyor-and-sailrig.js';
+import { createActors, toggleRigMount, updateActors, syncRigPoseToTerrain } from './surveyor-and-sailrig.js';
 import { buildRoutePoints } from './route-navigation.js';
 import {
   createExpeditionState,
   getActiveTargetLandmarkId,
   updateExpeditionProgress,
   onAcousticEvent,
+  onWindGateTriggered,
+  onStoneCircleActivated,
   pushToast,
   showDialogue,
 } from './expedition-tasks.js';
+import {
+  createWorldActivities,
+  updateWorldActivities,
+  checkEchoStoneCircles,
+} from './world-activities.js';
+import { detectInitialLang, STRINGS, TIME_MODES, getLandmarkText } from './localization.js';
 import { createPerspectiveRenderer } from './perspective-renderer.js';
 import { createTopographicAtlas } from './topographic-atlas.js';
 import { drawHud } from './hud.js';
@@ -27,9 +36,19 @@ const actx = atlasCanvas.getContext('2d');
 const titleBanner = document.getElementById('title-banner');
 
 const worldProps = createWorldProps();
+// Place first Strata Cache directly ahead on the opening ridge vista for instant Chapter 1 onboarding!
+worldProps.caches[0].x = 12;
+worldProps.caches[0].z = 342;
+worldProps.caches[0].y = Math.max(WATER_LEVEL + 0.8, sampleBasinElevation(12, 342));
+worldProps.caches[0].revealed = true;
+
+const activities = createWorldActivities(worldProps.landmarks);
 const actors = createActors();
-const windRibbons = createWindRibbons(46);
+const windRibbons = createWindRibbons(48);
 const expedition = createExpeditionState();
+expedition.totalGates = activities.windGates.length;
+expedition.totalChimes = activities.stoneCircles.length;
+
 const renderer = createPerspectiveRenderer();
 const atlas = createTopographicAtlas();
 const synth = createAcousticSynth();
@@ -45,29 +64,54 @@ const input = {
 
 const state = {
   time: 0,
+  lang: detectInitialLang(),
+  timeOfDay: 'day', // 'day' | 'sunset' | 'night'
   atlasOpen: false,
   routeMode: 'road',
   customPins: [],
-  targetLandmarkId: 'harp-spire',
+  targetLandmarkId: 'cobalt-organ',
   landmarks: worldProps.landmarks,
   caches: worldProps.caches,
   flora: worldProps.flora,
   pennants: worldProps.pennants,
+  activities,
   actors,
   windRibbons,
   echoPings: [],
   expedition,
   route: null,
   camera: {
-    x: 10,
+    x: 12,
     y: 72,
-    z: 486,
-    yaw: Math.PI + 0.04, // Looking straight north across Cobalt Mirror Flats toward Harp Spire
-    pitch: 0.09,
-    distance: 38,
-    heightOffset: 16.5,
+    z: 416,
+    yaw: Math.PI + 0.04,
+    pitch: 0.13,
+    distance: 34,
+    heightOffset: 15.0,
   },
 };
+
+function syncLocalizedDom() {
+  const s = STRINGS[state.lang];
+  document.documentElement.lang = state.lang === 'zh' ? 'zh-CN' : 'en';
+  document.getElementById('title-kicker').textContent = s.kicker;
+  document.getElementById('title-heading').textContent = s.title;
+  document.getElementById('title-sub-en').textContent = s.titleEn;
+  document.getElementById('title-sub').textContent = s.goalIntro;
+  document.getElementById('title-steps').innerHTML = s.quickSteps.map((line) => `<li>${line}</li>`).join('');
+  document.getElementById('btn-start-expedition').textContent = s.startBtn;
+
+  document.getElementById('atlas-eyebrow').textContent = s.atlasEyebrow;
+  document.getElementById('atlas-title').textContent = s.atlasTitle;
+  document.getElementById('btn-route-road').textContent = s.roadBtn;
+  document.getElementById('btn-route-tailwind').textContent = s.tailwindBtn;
+  document.getElementById('btn-route-clear').textContent = s.clearBtn;
+  document.getElementById('btn-fast-travel').textContent = s.fastTravelBtn;
+  document.getElementById('btn-atlas-close').textContent = s.closeBtn;
+  document.getElementById('atlas-hint').textContent = s.atlasHint;
+}
+
+syncLocalizedDom();
 
 function rebuildRoute() {
   const src = actors.mode === 'rig' ? actors.rig : actors.player;
@@ -75,9 +119,8 @@ function rebuildRoute() {
   state.route = buildRoutePoints(src.x, src.z, targetLm.x, targetLm.z, state.routeMode, state.customPins);
 }
 
-// Fire one welcoming acoustic echo ping at launch so the opening vista feels alive!
 state.echoPings.push(createEchoPing(actors.player.x, actors.player.z, 190, '#3de0d2'));
-state.echoPings[0].radius = 52;
+state.echoPings[0].radius = 48;
 rebuildRoute();
 
 function resizeCanvas() {
@@ -100,12 +143,62 @@ function resizeCanvas() {
 window.addEventListener('resize', resizeCanvas);
 resizeCanvas();
 
+function dismissTitle() {
+  if (!titleBanner.classList.contains('hidden')) {
+    titleBanner.classList.add('hidden');
+    synth.playHarpChord();
+  }
+}
+
 function triggerEchoPing() {
   if (actors.player.echoCooldown > 0) return;
   const src = actors.mode === 'rig' ? actors.rig : actors.player;
-  state.echoPings.push(createEchoPing(src.x, src.z, 220, '#3de0d2'));
-  actors.player.echoCooldown = 0.85;
+  const baseRadius = 230 * (actors.upgrades?.echoRange ? 1.25 : 1) * (actors.upgrades?.echo ? 1.3 : 1);
+  state.echoPings.push(createEchoPing(src.x, src.z, baseRadius, '#3de0d2'));
+  actors.player.echoCooldown = 0.78;
   synth.playEchoPing(3 + Math.floor(Math.random() * 4));
+}
+
+function interactKeeper() {
+  const src = actors.mode === 'rig' ? actors.rig : actors.player;
+  const near = state.landmarks
+    .map((lm) => ({ lm, dist: Math.hypot(lm.x - src.x, lm.z - src.z) }))
+    .sort((a, b) => a.dist - b.dist)[0];
+  if (near && near.dist < near.lm.radius + 75) {
+    showDialogue(expedition, near.lm, state.lang, 8.0);
+    if (actors.rig.carryingCore && actors.rig.cargoStability < 100) {
+      actors.rig.cargoStability = 100;
+      pushToast(expedition, STRINGS[state.lang].repairedCore, 'good');
+    }
+    synth.playHarpChord();
+  } else {
+    pushToast(expedition, state.lang === 'zh' ? '靠近任意地标据点守望者按 [F] 对话' : 'Move near any landmark keeper to talk [F]', 'info');
+  }
+}
+
+function fastTravelTo(landmarkId) {
+  const lm = findLandmarkById(state.landmarks, landmarkId);
+  if (!lm) return;
+  if (actors.rig.carryingCore) {
+    pushToast(expedition, STRINGS[state.lang].fastTravelBlocked, 'warn');
+    return;
+  }
+  const destX = lm.x + 22;
+  const destZ = lm.z + lm.radius + 16;
+  const destY = Math.max(WATER_LEVEL + 0.3, sampleBasinElevation(destX, destZ));
+  actors.rig.x = destX;
+  actors.rig.z = destZ;
+  actors.rig.y = destY;
+  actors.rig.speed = 0;
+  actors.player.x = destX - 6;
+  actors.player.z = destZ + 4;
+  actors.player.y = Math.max(WATER_LEVEL + 0.2, sampleBasinElevation(actors.player.x, actors.player.z));
+  lm.discovered = true;
+  expedition.discoveredLandmarks = state.landmarks.filter((l) => l.discovered).length;
+  toggleAtlas(false);
+  rebuildRoute();
+  pushToast(expedition, `${STRINGS[state.lang].fastTravelDone} ${getLandmarkText(lm, state.lang).name}`, 'good');
+  synth.playHarpChord();
 }
 
 function toggleAtlas(forceState) {
@@ -118,12 +211,31 @@ function cycleRouteMode() {
   state.routeMode = state.routeMode === 'road' ? 'tailwind' : 'road';
   state.targetLandmarkId = getActiveTargetLandmarkId(expedition);
   rebuildRoute();
-  pushToast(expedition, `Route set to ${state.routeMode.toUpperCase()} line`, 'info');
+  pushToast(expedition, state.lang === 'zh' ? `路线已切换：${state.routeMode === 'road' ? '白垩公路' : '顺风线'}` : `Route set to ${state.routeMode.toUpperCase()}`, 'info');
+  synth.playClick();
+}
+
+function cycleTimeOfDay() {
+  const order = ['day', 'sunset', 'night'];
+  state.timeOfDay = order[(order.indexOf(state.timeOfDay) + 1) % order.length];
+  pushToast(expedition, `${state.lang === 'zh' ? '天色切换：' : 'Sky: '}${TIME_MODES[state.timeOfDay][state.lang]}`, 'info');
+  synth.playClick();
+}
+
+function toggleLanguage() {
+  state.lang = state.lang === 'zh' ? 'en' : 'zh';
+  syncLocalizedDom();
+  pushToast(expedition, state.lang === 'zh' ? '已切换为中文' : 'Switched to English', 'info');
   synth.playClick();
 }
 
 window.addEventListener('keydown', (e) => {
   const key = e.key.toLowerCase();
+  if (!titleBanner.classList.contains('hidden') && (key === 'enter' || key === ' ')) {
+    dismissTitle();
+    e.preventDefault();
+    return;
+  }
   if (key === 'w' || key === 'arrowup') input.forward = true;
   if (key === 's' || key === 'arrowdown') input.backward = true;
   if (key === 'a' || key === 'arrowleft') input.left = true;
@@ -138,22 +250,24 @@ window.addEventListener('keydown', (e) => {
     pushToast(expedition, res.message, res.changed ? 'good' : 'warn');
     synth.playClick();
   }
-  if (key === 'q' && !e.repeat) {
-    triggerEchoPing();
-  }
-  if (key === 'm' && !e.repeat) {
-    toggleAtlas();
-  }
-  if (key === 'r' && !e.repeat) {
-    cycleRouteMode();
+  if (key === 'q' && !e.repeat) triggerEchoPing();
+  if (key === 'f' && !e.repeat) interactKeeper();
+  if (key === 'm' && !e.repeat) toggleAtlas();
+  if (key === 'r' && !e.repeat) cycleRouteMode();
+  if (key === 't' && !e.repeat) cycleTimeOfDay();
+  if (key === 'l' && !e.repeat) toggleLanguage();
+  if (key === '1' || key === '2' || key === '3' || key === '4') {
+    const idx = Number(key) - 1;
+    expedition.activeContractIndex = idx;
+    state.targetLandmarkId = getActiveTargetLandmarkId(expedition);
+    rebuildRoute();
+    pushToast(expedition, expedition.contracts[idx].title[state.lang], 'info');
   }
   if (key === 'n' && !e.repeat) {
     const muted = synth.toggleMute();
     pushToast(expedition, muted ? 'Audio muted' : 'Audio enabled', 'info');
   }
-  if (key === 'escape' && state.atlasOpen) {
-    toggleAtlas(false);
-  }
+  if (key === 'escape' && state.atlasOpen) toggleAtlas(false);
 });
 
 window.addEventListener('keyup', (e) => {
@@ -166,7 +280,6 @@ window.addEventListener('keyup', (e) => {
   if (key === ' ') input.jump = false;
 });
 
-// Mouse drag orbit camera & wheel zoom.
 let dragging = false;
 let lastMouseX = 0;
 let lastMouseY = 0;
@@ -187,14 +300,11 @@ window.addEventListener('mousemove', (e) => {
   state.camera.yaw -= dx * 0.0055;
   state.camera.pitch = Math.max(-0.22, Math.min(0.45, state.camera.pitch + dy * 0.004));
 });
-window.addEventListener('mouseup', () => {
-  dragging = false;
-});
+window.addEventListener('mouseup', () => { dragging = false; });
 canvas.addEventListener('wheel', (e) => {
   state.camera.distance = Math.max(20, Math.min(82, state.camera.distance + e.deltaY * 0.04));
 }, { passive: true });
 
-// Interactive Atlas controls & map clicking to plot custom 3D route pins.
 document.getElementById('btn-route-road').addEventListener('click', () => {
   state.routeMode = 'road';
   rebuildRoute();
@@ -210,28 +320,20 @@ document.getElementById('btn-route-clear').addEventListener('click', () => {
   rebuildRoute();
   synth.playClick();
 });
-document.getElementById('btn-atlas-close').addEventListener('click', () => toggleAtlas(false));
-document.getElementById('btn-start-expedition').addEventListener('click', () => {
-  titleBanner.classList.add('hidden');
-  synth.playHarpChord();
+document.getElementById('btn-fast-travel').addEventListener('click', () => {
+  fastTravelTo(state.targetLandmarkId);
 });
+document.getElementById('btn-atlas-close').addEventListener('click', () => toggleAtlas(false));
+document.getElementById('btn-start-expedition').addEventListener('click', dismissTitle);
 
 atlasCanvas.addEventListener('click', (e) => {
   const rect = atlas.getAtlasRect(window.innerWidth, window.innerHeight);
   const world = atlas.screenToWorld(e.clientX, e.clientY, rect);
   if (!world) return;
-  // Snap to nearby landmark if clicked near one.
-  let hitLm = null;
-  for (let i = 0; i < state.landmarks.length; i++) {
-    const lm = state.landmarks[i];
-    if (Math.hypot(world.x - lm.x, world.z - lm.z) < 75) {
-      hitLm = lm;
-      break;
-    }
-  }
+  const hitLm = state.landmarks.find((lm) => Math.hypot(world.x - lm.x, world.z - lm.z) < 75);
   if (hitLm) {
     state.targetLandmarkId = hitLm.id;
-    pushToast(expedition, `Target locked: ${hitLm.name}`, 'accent');
+    pushToast(expedition, `${STRINGS[state.lang].targetLbl}: ${getLandmarkText(hitLm, state.lang).name}`, 'accent');
   } else {
     state.customPins.push({ x: world.x, z: world.z });
     if (state.customPins.length > 5) state.customPins.shift();
@@ -240,19 +342,34 @@ atlasCanvas.addEventListener('click', (e) => {
   synth.playClick();
 });
 
-// Expose minimal read-only + staging helper for automated browser verification.
+atlasCanvas.addEventListener('dblclick', (e) => {
+  const rect = atlas.getAtlasRect(window.innerWidth, window.innerHeight);
+  const world = atlas.screenToWorld(e.clientX, e.clientY, rect);
+  if (!world) return;
+  const hitLm = state.landmarks.find((lm) => Math.hypot(world.x - lm.x, world.z - lm.z) < 80);
+  if (hitLm && hitLm.discovered) fastTravelTo(hitLm.id);
+});
+
 window.__verdigris = {
   getState: () => ({
     mode: actors.mode,
+    lang: state.lang,
+    sky: state.timeOfDay,
     x: Math.round(actors.player.x),
     z: Math.round(actors.player.z),
     speed: Math.round(actors.player.speed),
     atlasOpen: state.atlasOpen,
     target: state.targetLandmarkId,
+    mastery: expedition.masteryPercent,
     discovered: expedition.discoveredLandmarks,
     resonated: expedition.resonatedLandmarks,
+    gates: expedition.gatesPassed,
+    chimes: expedition.chimesActivated,
   }),
   stageScene: (opts) => {
+    titleBanner.classList.add('hidden');
+    if (opts.lang) { state.lang = opts.lang; syncLocalizedDom(); }
+    if (opts.timeOfDay) state.timeOfDay = opts.timeOfDay;
     if (opts.clearParticles) actors.particles.length = 0;
     if (typeof opts.atlasOpen === 'boolean') toggleAtlas(opts.atlasOpen);
     if (opts.mode === 'rig' && actors.mode !== 'rig') {
@@ -275,23 +392,32 @@ window.__verdigris = {
     if (opts.rig) {
       actors.rig.x = opts.rig.x;
       actors.rig.z = opts.rig.z;
-      actors.rig.y = Math.max(WATER_LEVEL + 0.15, sampleBasinElevation(opts.rig.x, opts.rig.z));
       if (opts.rig.heading !== undefined) actors.rig.heading = opts.rig.heading;
       if (opts.rig.speed !== undefined) actors.rig.speed = opts.rig.speed;
       if (opts.rig.carryingCore !== undefined) actors.rig.carryingCore = opts.rig.carryingCore;
       if (opts.rig.cargoStability !== undefined) actors.rig.cargoStability = opts.rig.cargoStability;
       if (opts.rig.sailTrim !== undefined) actors.rig.sailTrim = opts.rig.sailTrim;
+      if (opts.rig.steer !== undefined) actors.rig.steer = opts.rig.steer;
+      syncRigPoseToTerrain(actors.rig, null);
+      if (actors.mode === 'rig') {
+        const fx = Math.sin(actors.rig.heading);
+        const fz = Math.cos(actors.rig.heading);
+        const ax = actors.rig.x - fx * 1.24;
+        const ay = actors.rig.y + 4.18;
+        const az = actors.rig.z - fz * 1.24;
+        for (let i = 0; i < actors.player.scarf.length; i++) {
+          actors.player.scarf[i].x = ax - fx * i * 0.65;
+          actors.player.scarf[i].y = ay - i * 0.05;
+          actors.player.scarf[i].z = az - fz * i * 0.65;
+        }
+      }
     }
-    if (opts.camera) {
-      Object.assign(state.camera, opts.camera);
-    }
+    if (opts.camera) Object.assign(state.camera, opts.camera);
     if (opts.targetLandmarkId) state.targetLandmarkId = opts.targetLandmarkId;
     if (opts.routeMode) state.routeMode = opts.routeMode;
     if (opts.customPins) state.customPins = opts.customPins;
     if (opts.contractIndex !== undefined) expedition.activeContractIndex = opts.contractIndex;
-    if (opts.clearDialogue) {
-      expedition.dialogue = null;
-    }
+    if (opts.clearDialogue) expedition.dialogue = null;
     if (opts.resonateLandmarkId) {
       const lm = findLandmarkById(state.landmarks, opts.resonateLandmarkId);
       lm.discovered = true;
@@ -299,15 +425,15 @@ window.__verdigris = {
       lm.resonancePulse = 1;
       expedition.discoveredLandmarks = state.landmarks.filter((l) => l.discovered).length;
       expedition.resonatedLandmarks = state.landmarks.filter((l) => l.resonated).length;
-      if (opts.showKeeper) showDialogue(expedition, lm, 12);
+      if (opts.showKeeper) showDialogue(expedition, lm, state.lang, 12);
     }
     if (opts.showKeeperId) {
       const lm = findLandmarkById(state.landmarks, opts.showKeeperId);
-      showDialogue(expedition, lm, 12);
+      showDialogue(expedition, lm, state.lang, 12);
     }
     if (opts.ping) {
-      const p = createEchoPing(opts.ping.x, opts.ping.z, opts.ping.maxRadius ?? 210, '#3de0d2');
-      p.radius = opts.ping.radius ?? 58;
+      const p = createEchoPing(opts.ping.x, opts.ping.z, opts.ping.maxRadius ?? 220, '#3de0d2');
+      p.radius = opts.ping.radius ?? 56;
       p.alpha = 0.9;
       state.echoPings = [p];
     }
@@ -348,14 +474,27 @@ function tick(now) {
   state.time += dt;
 
   if (!state.atlasOpen) {
-    updateActors(actors, input, dt, state.time, state.camera.yaw);
+    updateActors(actors, input, dt, state.time, state.camera.yaw, {
+      landmarks: state.landmarks,
+      camps: activities.camps,
+    });
     const focus = actors.mode === 'rig' ? actors.rig : actors.player;
     updateWindRibbons(windRibbons, dt, state.time, focus.x, focus.z);
     updateEchoPings(state.echoPings, dt, state.landmarks, state.caches, (type, payload) => {
-      onAcousticEvent(expedition, actors, state.landmarks, type, payload);
+      onAcousticEvent(expedition, actors, state.landmarks, type, payload, state.lang);
       if (type === 'landmark-resonated') synth.playHarpChord();
     });
-    updateExpeditionProgress(expedition, actors, state.landmarks, state.caches, dt);
+    for (let i = 0; i < state.echoPings.length; i++) {
+      checkEchoStoneCircles(state.echoPings[i], activities.stoneCircles, (sc) => {
+        onStoneCircleActivated(expedition, actors, state.caches, sc, state.lang);
+        synth.playHarpChord();
+      });
+    }
+    updateWorldActivities(activities, actors, dt, state.time, (gate, newly) => {
+      onWindGateTriggered(expedition, gate, newly, state.lang);
+      synth.playEchoPing(6);
+    });
+    updateExpeditionProgress(expedition, actors, state.landmarks, state.caches, dt, state.lang);
     updateCamera(dt);
 
     routeTimer += dt;
@@ -369,9 +508,7 @@ function tick(now) {
   const h = window.innerHeight;
   renderer.render(ctx, w, h, state);
   drawHud(ctx, w, h, state, atlas);
-  if (state.atlasOpen) {
-    atlas.renderAtlasOverlay(actx, w, h, state);
-  }
+  if (state.atlasOpen) atlas.renderAtlasOverlay(actx, w, h, state);
 
   requestAnimationFrame(tick);
 }

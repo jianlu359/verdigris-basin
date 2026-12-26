@@ -287,8 +287,13 @@ export function getWorldBiomeColor(x, z, y, normalY, road) {
   if (y < WATER_LEVEL - 0.08) {
     return '#2e88c7';
   }
-  if (road && road.factor > 0.38) {
-    return road.type === 'causeway' ? '#4a5562' : '#efe3c2';
+  if (road && road.factor > 0.36) {
+    if (road.type === 'causeway') {
+      // Warm quarried basalt-sandstone causeway with sunlit stone kerb edge.
+      return road.factor < 0.56 ? '#d9cbb0' : '#637382';
+    }
+    // Sunlit ivory-ochre chalk highway with subtle shoulder trim.
+    return road.factor < 0.52 ? '#d8c298' : '#f2e5c2';
   }
   const biome = classifyBiomeStratum(x, z, y);
   if (biome.id === 'amethyst' && y > 134) {
