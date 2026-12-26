@@ -1,0 +1,250 @@
+:root {
+  --ink: #17232c;
+  --paper: rgba(247, 241, 224, 0.92);
+  --paper-solid: #f7f1e0;
+  --brass: #d49b35;
+  --saffron: #f08a24;
+  --verdigris: #287a6a;
+  --cobalt: #2568a6;
+  --cinnabar: #c94e36;
+  --amethyst: #6a5290;
+  --cyan-glow: #3de0d2;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html,
+body {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: #17232c;
+  color: var(--ink);
+  font-family: "Trebuchet MS", "Segoe UI", system-ui, -apple-system, sans-serif;
+  user-select: none;
+}
+
+#game-shell {
+  position: relative;
+  width: 100vw;
+  height: 100vh;
+  overflow: hidden;
+}
+
+#world-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  cursor: crosshair;
+}
+
+#hud-root {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.hidden {
+  display: none !important;
+}
+
+/* Atlas overlay */
+#atlas-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  background: rgba(18, 28, 36, 0.72);
+  backdrop-filter: blur(4px);
+}
+
+#atlas-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  cursor: pointer;
+}
+
+#atlas-controls {
+  position: absolute;
+  top: 18px;
+  left: 26px;
+  right: 26px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  pointer-events: none;
+}
+
+.atlas-title-group {
+  background: var(--paper);
+  border: 2.5px solid var(--ink);
+  border-radius: 10px;
+  padding: 8px 16px;
+  box-shadow: 4px 4px 0 rgba(23, 35, 44, 0.42);
+}
+
+.atlas-eyebrow {
+  display: block;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  color: var(--verdigris);
+}
+
+.atlas-title-group h1 {
+  font-size: 20px;
+  font-weight: 900;
+  letter-spacing: 0.02em;
+  color: var(--ink);
+}
+
+.atlas-buttons {
+  display: flex;
+  gap: 8px;
+  pointer-events: auto;
+}
+
+.atlas-btn {
+  border: 2px solid var(--ink);
+  background: var(--paper-solid);
+  color: var(--ink);
+  font-weight: 800;
+  font-size: 12px;
+  padding: 8px 13px;
+  border-radius: 8px;
+  cursor: pointer;
+  box-shadow: 3px 3px 0 rgba(23, 35, 44, 0.35);
+  transition: transform 0.08s ease, background 0.12s ease;
+}
+
+.atlas-btn:hover {
+  transform: translateY(-1px);
+  background: #fff7e0;
+}
+
+.atlas-btn.active {
+  background: var(--brass);
+  color: #161a1d;
+}
+
+.atlas-btn-primary {
+  background: var(--cinnabar);
+  color: #fffaf0;
+}
+
+.atlas-btn-primary:hover {
+  background: #df5b41;
+}
+
+#atlas-hint {
+  position: absolute;
+  bottom: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: rgba(23, 35, 44, 0.9);
+  color: #f7f1e0;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  padding: 6px 16px;
+  border-radius: 999px;
+  border: 1.5px solid var(--brass);
+  pointer-events: none;
+  white-space: nowrap;
+}
+
+/* Title Banner */
+.title-banner {
+  position: absolute;
+  inset: 0;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(16, 26, 36, 0.42);
+}
+
+.title-card {
+  width: min(560px, 90vw);
+  padding: 28px 34px;
+  border-radius: 16px;
+  background: rgba(247, 241, 224, 0.95);
+  border: 3px solid var(--ink);
+  box-shadow: 10px 10px 0 rgba(23, 35, 44, 0.55);
+  text-align: center;
+}
+
+.title-kicker {
+  font-size: 12px;
+  font-weight: 900;
+  letter-spacing: 0.2em;
+  color: var(--cinnabar);
+  margin-bottom: 6px;
+}
+
+.title-heading {
+  font-size: 40px;
+  font-weight: 900;
+  letter-spacing: 0.05em;
+  color: var(--ink);
+  margin-bottom: 10px;
+}
+
+.title-sub {
+  font-size: 14px;
+  line-height: 1.5;
+  color: #2f414d;
+  margin-bottom: 16px;
+}
+
+.title-keys {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin-bottom: 20px;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.title-keys span {
+  background: #e9e0c5;
+  border: 1.5px solid var(--ink);
+  border-radius: 6px;
+  padding: 4px 8px;
+}
+
+kbd {
+  display: inline-block;
+  padding: 1px 5px;
+  background: var(--ink);
+  color: #f7f1e0;
+  border-radius: 4px;
+  font-size: 11px;
+  font-weight: 800;
+  margin-right: 4px;
+}
+
+.start-btn {
+  background: var(--verdigris);
+  color: #fffdf6;
+  border: 3px solid var(--ink);
+  border-radius: 10px;
+  padding: 12px 30px;
+  font-size: 16px;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  cursor: pointer;
+  box-shadow: 4px 4px 0 var(--ink);
+  transition: transform 0.1s ease;
+}
+
+.start-btn:hover {
+  transform: translate(-1px, -1px);
+  background: #2f8f7c;
+}

@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>VERDIGRIS BASIN — The Acoustic Cartographer</title>
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <main id="game-shell">
+      <canvas id="world-canvas" width="1280" height="800" aria-label="Verdigris Basin 3D Open World"></canvas>
+      <div id="hud-root" aria-live="polite"></div>
+      <div id="atlas-overlay" class="hidden" role="dialog" aria-label="Topographic Survey Atlas">
+        <canvas id="atlas-canvas" width="1280" height="800"></canvas>
+        <div id="atlas-controls">
+          <div class="atlas-title-group">
+            <span class="atlas-eyebrow">VERDIGRIS BASIN · 1:1 CONTOUR SURVEY</span>
+            <h1>Topographic Atlas &amp; Route Planner</h1>
+          </div>
+          <div class="atlas-buttons">
+            <button id="btn-route-road" type="button" class="atlas-btn">Road Route</button>
+            <button id="btn-route-tailwind" type="button" class="atlas-btn">Tailwind Line</button>
+            <button id="btn-route-clear" type="button" class="atlas-btn">Clear Pins</button>
+            <button id="btn-atlas-close" type="button" class="atlas-btn atlas-btn-primary">Close [M]</button>
+          </div>
+        </div>
+        <div id="atlas-hint">Click any landmark or terrain point to plot a 3D route · White arrows = Wind currents · Cream = Chalk roads · Cyan = Tailwind line</div>
+      </div>
+      <div id="title-banner" class="title-banner hidden">
+        <div class="title-card">
+          <div class="title-kicker">OPEN-WORLD ACOUSTIC SURVEY</div>
+          <h2 class="title-heading">VERDIGRIS BASIN</h2>
+          <p class="title-sub">Chart five chromatic biomes on foot or by Wind-Sail Rig. Follow the glowing route ribbon, echo-ping ancient megastructures, and haul seismic cores across the basin.</p>
+          <div class="title-keys">
+            <span><kbd>WASD</kbd> Move / Drive</span>
+            <span><kbd>E</kbd> Rig</span>
+            <span><kbd>Q</kbd> Echo Ping</span>
+            <span><kbd>Shift</kbd> Sail / Sprint</span>
+            <span><kbd>M</kbd> Atlas</span>
+            <span><kbd>R</kbd> Route</span>
+          </div>
+          <button id="btn-start-expedition" type="button" class="start-btn">Enter the Basin</button>
+        </div>
+      </div>
+    </main>
+    <script type="module" src="./src/main.js"></script>
+  </body>
+</html>
